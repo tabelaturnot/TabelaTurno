@@ -1,134 +1,198 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <!-- <meta http-equiv="Content-Security-Policy" content="script-src 'nonce-rAnd0m' self *.googletagmanager.com img-src: *.google-analytics.com *.googletagmanager.com connect-src: *.google-analytics.com *.analytics.google.com *.googletagmanager.com"> -->
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("themeColor");
+        var meta = document.querySelector('meta[name="color-scheme"]');
+        if (saved === "dark" || saved === "light") {
+          meta.setAttribute("content", saved);
+        }
+      } catch (_) {}
+    })();
+  </script>
 
-    <meta name="theme-color" content="#FFFFFF"/>
-    <meta name="description" content="Tabela de turno de trabalho ininterrupto de 12h dos trabalhadores da Refinaria Alberto Pasqualini - REFAP, localizada em Canoas-RS.">
-    <meta name="apple-mobile-web-app-capable"           content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style"  content="default"> <!-- default, black, black-translucent -->
-    <meta name="apple-mobile-web-app-title"             content="Tabela Turno Refap">
-    <meta name="mobile-web-app-capable"                 content="yes">
-    
-    <link rel="mask-icon"                               href="safari-pinned-tab.svg?v=3" color="#FFFFFF">
-    <link rel="apple-touch-icon"                        href="icon192px.png" sizes="192x192">
-    <link rel="icon"                                    href="icon192px.png" type="image/png" sizes="192x192">
-    <link rel="apple-touch-startup-image"               href="launch-640x1136-v2.png">
-    <link rel="manifest"                                href="manifest.json">  
+  <meta name="theme-color" id="theme-color-light" content="#f2f2f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" id="theme-color-dark" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="Tabela de turno de trabalho ininterrupto de 12h dos trabalhadores da Refinaria Alberto Pasqualini - REFAP, localizada em Canoas-RS.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Tabela Turno Refap">
+  <meta name="mobile-web-app-capable" content="yes">
 
-    <link rel="stylesheet" href="main.css" type="text/css" />
-    <script src="table_script.js" defer></script>
-    
-    <title>Tabela Turno</title>
+  <link rel="mask-icon" href="./safari-pinned-tab.svg?v=3" color="#0a84ff">
+  <link rel="apple-touch-icon" href="./icon192px.png" sizes="192x192">
+  <link rel="icon" href="./icon192px.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-startup-image" href="./launch-640x1136-v2.png">
+  <link rel="manifest" href="./manifest.json">
 
-    <!-- Google Tag Manager -->
-    <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-    new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-    j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-    'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-    })(window,document,'script','dataLayer','GTM-5Z7CPHL');</script>
-    <!-- End Google Tag Manager -->
-    <!--<script async src="https://www.googletagmanager.com/gtag/js?id=GTM-5Z7CPHL"></script>-->
+  <link rel="stylesheet" href="./main.css">
+  <script type="module" src="./table_script.js"></script>
 
+  <title>Tabela Turno</title>
+
+  <!-- Google Tag Manager -->
+  <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+  new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+  j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+  'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+  })(window,document,'script','dataLayer','GTM-5Z7CPHL');</script>
+  <!-- End Google Tag Manager -->
 </head>
-<noscript>
+<body class="fontSize_2">
+  <noscript>
     <iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5Z7CPHL" height="0" width="0" style="display:none;visibility:hidden"></iframe>
-    ⚠️ Este app só funciona com javascript habilitado. ⚠️
-</noscript>
-<body class="font1">
-    <nav class="menu">
-    <h2>Temas</h2>
-    <ul>
-    <li>
-        <input type="radio" id="chkTemaClaro" name="grTheme" value="chkTemaClaro"> 
-        <label for="chkTemaClaro">Claro </label>
-    </li>
-    <li>
-        <input type="radio" id="chkTemaEscuro" name="grTheme" value="chkTemaEscuro"> 
-        <label for="chkTemaEscuro">Escuro</label>
-    </li>
-    <li>
-        <input type="checkbox" id="chkAccessibleColorMode" value="chkAccessibleColorMode"> 
-        <label for="chkAccessibleColorMode">Tema acessível</label>
-    </li>
-    <li>
-        <input type="checkbox" id="chkLinhaDivisoriaDia" value="chkLinhaDivisoriaDia"> 
-        <label for="chkLinhaDivisoriaDia">Divisória diária</label>
-    </li>
-    <li>
-        <input type="checkbox" id="chkLinhaDivisoria" value="chkLinhaDivisoria"> 
-        <label for="chkLinhaDivisoria">Divisória mensal</label>
-    </li>
-    <li>
-        <input type="checkbox" id="chkGrupoDivisoria" value="chkGrupoDivisoria"> 
-        <label for="chkGrupoDivisoria"><span class="font95p">Grupos todo mês</span></label>
-    </li>
-    </ul>
-    
-    <h2>Tamanhos</h2>
-    <div class="caixa">
-        <input type="radio" id="radioFontSize_1" name="radioFontSize" value="1"> 
-        <label for="radioFontSize_1"> P </label>
-        <input type="radio" id="radioFontSize_2" name="radioFontSize" value="2"> 
-        <label for="radioFontSize_2"> M </label>
-        <input type="radio" id="radioFontSize_3" name="radioFontSize" value="3"> 
-        <label for="radioFontSize_3"> G </label>
-    </div>
-    <h2>Ir para</h2>
-    <ul class="linksData">
-        <li id="linkMenuHoje"> HOJE </li>
-        <li id="linkMais30Dias">+30 dias</li>
-        <li id="linkAnoQueVem">Janeiro/2024</li>
-    </ul>
-    <div class="small">
-        Contato <a href="mailto:turno.tabela+click@gmail.com">turno.tabela@gmail.com</a><br />
-        <div>
-            Icons made by <a href="https://www.flaticon.com/authors/bqlqn" rel="noopener noreferrer" title="bqlqn">bqlqn</a> from <a href="https://www.flaticon.com/" rel="noopener noreferrer" title="Flaticon">www.flaticon.com</a> is licensed by <a href="http://creativecommons.org/licenses/by/3.0/" rel="noopener noreferrer" title="Creative Commons BY 3.0" target="_blank">CC 3.0 BY</a>
-        </div>
-        <div>
-            Icons made by <a href="https://www.freepik.com/" rel="noopener noreferrer" title="Freepik">Freepik</a> from <a href="https://www.flaticon.com/" rel="noopener noreferrer" title="Flaticon">www.flaticon.com</a> is licensed by <a href="http://creativecommons.org/licenses/by/3.0/" rel="noopener noreferrer" title="Creative Commons BY 3.0" target="_blank">CC 3.0 BY</a>
-        </div>
-    </div>
-    </nav>
-    <div id="backMenu"></div>
-    <main id="mainContainer">
-        <header>
-            <svg id="app-icon" class="app-icon" viewBox="0 0 570 570" xmlns="http://www.w3.org/2000/svg"><g>
-                <circle cx="386" cy="210" r="20"></circle>
-                <path d="M432,40h-26V20c0-11.046-8.954-20-20-20c-11.046,0-20,8.954-20,20v20h-91V20c0-11.046-8.954-20-20-20 c-11.046,0-20,8.954-20,20v20h-90V20c0-11.046-8.954-20-20-20s-20,8.954-20,20v20H80C35.888,40,0,75.888,0,120v312 c0,44.112,35.888,80,80,80h153c11.046,0,20-8.954,20-20c0-11.046-8.954-20-20-20H80c-22.056,0-40-17.944-40-40V120 c0-22.056,17.944-40,40-40h25v20c0,11.046,8.954,20,20,20s20-8.954,20-20V80h90v20c0,11.046,8.954,20,20,20s20-8.954,20-20V80h91 v20c0,11.046,8.954,20,20,20c11.046,0,20-8.954,20-20V80h26c22.056,0,40,17.944,40,40v114c0,11.046,8.954,20,20,20 c11.046,0,20-8.954,20-20V120C512,75.888,476.112,40,432,40z"></path>
-                <path d="M391,270c-66.72,0-121,54.28-121,121s54.28,121,121,121s121-54.28,121-121S457.72,270,391,270z M391,472 c-44.663,0-81-36.336-81-81s36.337-81,81-81c44.663,0,81,36.336,81,81S435.663,472,391,472z"></path>
-                <path d="M420,371h-9v-21c0-11.046-8.954-20-20-20c-11.046,0-20,8.954-20,20v41c0,11.046,8.954,20,20,20h29 c11.046,0,20-8.954,20-20C440,379.954,431.046,371,420,371z"></path>
-                <circle cx="299" cy="210" r="20"></circle>
-                <circle cx="212" cy="297" r="20"></circle>
-                <circle cx="125" cy="210" r="20"></circle>
-                <circle cx="125" cy="297" r="20"></circle>
-                <circle cx="125" cy="384" r="20"></circle>
-                <circle cx="212" cy="384" r="20"></circle>
-                <circle cx="212" cy="210" r="20"></circle>
-            </g>
-            </svg>
-            <h1>Turno Refap</h1>
-            <div id="menu-icon" class="gradient-icon">☰</div>
-        </header>
-        <div id="backHeader"> </div>
-        <ol id="tabol"> 
-            <li class="header">
-                <div class="centerdiv">
-                    <time class="tabElm date">2024</time>
-                    <time class="tabElm wD"></time>
-                    <span class="tabElm gR dt_0">G1</span>
-                    <span class="tabElm gR dt_1">G2</span>
-                    <span class="tabElm gR dt_2">G3</span>
-                    <span class="tabElm gR dt_3">G4</span>
-                    <span class="tabElm gR dt_4">G5</span>
-                </div>
-            </li>
-        </ol>
-    </main>
+    <p class="noscript-warning">Este app só funciona com JavaScript habilitado.</p>
+  </noscript>
 
+  <div class="top-chrome">
+    <div class="top-chrome-inner">
+      <header class="app-bar">
+        <button type="button" id="app-icon-btn" class="icon-btn" aria-label="Voltar para hoje">
+          <svg id="app-icon" class="app-icon" viewBox="0 0 570 570" aria-hidden="true">
+            <circle cx="386" cy="210" r="20"></circle>
+            <path d="M432,40h-26V20c0-11.046-8.954-20-20-20c-11.046,0-20,8.954-20,20v20h-91V20c0-11.046-8.954-20-20-20 c-11.046,0-20,8.954-20,20v20h-90V20c0-11.046-8.954-20-20-20s-20,8.954-20,20v20H80C35.888,40,0,75.888,0,120v312 c0,44.112,35.888,80,80,80h153c11.046,0,20-8.954,20-20c0-11.046-8.954-20-20-20H80c-22.056,0-40-17.944-40-40V120 c0-22.056,17.944-40,40-40h25v20c0,11.046,8.954,20,20,20s20-8.954,20-20V80h90v20c0,11.046,8.954,20,20,20s20-8.954,20-20V80h91 v20c0,11.046,8.954,20,20,20c11.046,0,20-8.954,20-20V80h26c22.056,0,40,17.944,40,40v114c0,11.046,8.954,20,20,20 c11.046,0,20-8.954,20-20V120C512,75.888,476.112,40,432,40z"></path>
+            <path d="M391,270c-66.72,0-121,54.28-121,121s54.28,121,121,121s121-54.28,121-121S457.72,270,391,270z M391,472 c-44.663,0-81-36.336-81-81s36.337-81,81-81c44.663,0,81,36.336,81,81S435.663,472,391,472z"></path>
+            <path d="M420,371h-9v-21c0-11.046-8.954-20-20-20c-11.046,0-20,8.954-20,20v41c0,11.046,8.954,20,20,20h29 c11.046,0,20-8.954,20-20C440,379.954,431.046,371,420,371z"></path>
+            <circle cx="299" cy="210" r="20"></circle>
+            <circle cx="212" cy="297" r="20"></circle>
+            <circle cx="125" cy="210" r="20"></circle>
+            <circle cx="125" cy="297" r="20"></circle>
+            <circle cx="125" cy="384" r="20"></circle>
+            <circle cx="212" cy="384" r="20"></circle>
+            <circle cx="212" cy="210" r="20"></circle>
+          </svg>
+        </button>
+        <h1 id="app-title">Turno Refap</h1>
+        <button type="button" id="today-pill-btn" class="pill-btn" aria-label="Ir para hoje">Hoje</button>
+        <button type="button" id="menu-icon" class="icon-btn" aria-label="Abrir opções" aria-haspopup="dialog" aria-controls="settings-dialog" aria-expanded="false">
+          <svg viewBox="0 0 24 24" class="menu-svg" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path>
+          </svg>
+        </button>
+      </header>
+
+      <div class="schedule-grid column-header" role="row">
+        <span id="header-year" class="col-year">2026</span>
+        <span class="col-wd" aria-hidden="true"></span>
+        <button type="button" class="tabElm gR dt_0" data-group="dt_0" aria-pressed="false">G1</button>
+        <button type="button" class="tabElm gR dt_1" data-group="dt_1" aria-pressed="false">G2</button>
+        <button type="button" class="tabElm gR dt_2" data-group="dt_2" aria-pressed="false">G3</button>
+        <button type="button" class="tabElm gR dt_3" data-group="dt_3" aria-pressed="false">G4</button>
+        <button type="button" class="tabElm gR dt_4" data-group="dt_4" aria-pressed="false">G5</button>
+      </div>
+    </div>
+  </div>
+
+  <main id="mainContainer">
+    <ol id="tabol" class="schedule-list" aria-label="Tabela de turnos REFAP"></ol>
+  </main>
+
+  <dialog id="settings-dialog" class="settings-dialog" aria-labelledby="settings-title">
+    <div class="settings-sheet">
+      <div class="settings-header">
+        <h2 id="settings-title">Opções</h2>
+        <button type="button" id="close-menu-btn" class="icon-btn" aria-label="Fechar opções" autofocus>
+          <svg viewBox="0 0 24 24" class="close-svg" aria-hidden="true">
+            <path d="M6 6l12 12M18 6l-12 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path>
+          </svg>
+        </button>
+      </div>
+
+      <section class="settings-section" aria-labelledby="nav-section-title">
+        <h3 id="nav-section-title">Ir para</h3>
+        <div class="jump-actions">
+          <button type="button" id="linkMenuHoje" class="action-btn action-btn-primary">Hoje</button>
+          <button type="button" id="linkMais30Dias" class="action-btn">+30 dias</button>
+          <button type="button" id="linkAnoQueVem" class="action-btn">Janeiro/2027</button>
+        </div>
+        <label class="date-jump-row" for="jumpDateInput">
+          <span>Escolher data</span>
+          <input type="date" id="jumpDateInput" class="date-input">
+        </label>
+      </section>
+
+      <section class="settings-section" aria-labelledby="theme-section-title">
+        <h3 id="theme-section-title">Aparência</h3>
+        <div class="segmented" role="radiogroup" aria-labelledby="theme-section-title">
+          <label class="segmented-option">
+            <input type="radio" id="chkTemaSistema" name="grTheme" value="system">
+            <span>Sistema</span>
+          </label>
+          <label class="segmented-option">
+            <input type="radio" id="chkTemaClaro" name="grTheme" value="light">
+            <span>Claro</span>
+          </label>
+          <label class="segmented-option">
+            <input type="radio" id="chkTemaEscuro" name="grTheme" value="dark">
+            <span>Escuro</span>
+          </label>
+        </div>
+      </section>
+
+      <section class="settings-section" aria-labelledby="size-section-title">
+        <h3 id="size-section-title">Tamanho do texto</h3>
+        <div class="segmented" role="radiogroup" aria-labelledby="size-section-title">
+          <label class="segmented-option">
+            <input type="radio" id="radioFontSize_1" name="radioFontSize" value="1">
+            <span>P</span>
+          </label>
+          <label class="segmented-option">
+            <input type="radio" id="radioFontSize_2" name="radioFontSize" value="2">
+            <span>M</span>
+          </label>
+          <label class="segmented-option">
+            <input type="radio" id="radioFontSize_3" name="radioFontSize" value="3">
+            <span>G</span>
+          </label>
+        </div>
+      </section>
+
+      <section class="settings-section" aria-labelledby="display-section-title">
+        <h3 id="display-section-title">Visualização</h3>
+        <div class="toggle-list">
+          <label class="toggle-row" for="chkAccessibleColorMode">
+            <span>Tema acessível (alto contraste)</span>
+            <input type="checkbox" id="chkAccessibleColorMode" value="chkAccessibleColorMode">
+          </label>
+          <label class="toggle-row" for="chkLinhaDivisoriaDia">
+            <span>Divisória diária</span>
+            <input type="checkbox" id="chkLinhaDivisoriaDia" value="chkLinhaDivisoriaDia">
+          </label>
+          <label class="toggle-row" for="chkLinhaDivisoria">
+            <span>Divisória mensal</span>
+            <input type="checkbox" id="chkLinhaDivisoria" value="chkLinhaDivisoria">
+          </label>
+          <label class="toggle-row" for="chkGrupoDivisoria">
+            <span>Grupos todo mês</span>
+            <input type="checkbox" id="chkGrupoDivisoria" value="chkGrupoDivisoria">
+          </label>
+        </div>
+      </section>
+
+      <section class="settings-section legend-section" aria-labelledby="legend-title">
+        <h3 id="legend-title">Legenda</h3>
+        <div class="legend-grid">
+          <span class="legend-item"><span class="shift-badge shift-19">19</span> Noturno (19h)</span>
+          <span class="legend-item"><span class="shift-badge shift-7">7</span> Diurno (7h)</span>
+          <span class="legend-item"><span class="shift-badge shift-F">F</span> Folga</span>
+        </div>
+      </section>
+
+      <footer class="settings-footer">
+        <p>Contato: <a href="mailto:turno.tabela+click@gmail.com">turno.tabela@gmail.com</a></p>
+        <p>
+          Icons made by <a href="https://www.flaticon.com/authors/bqlqn" rel="noopener noreferrer" target="_blank">bqlqn</a> &amp;
+          <a href="https://www.freepik.com/" rel="noopener noreferrer" target="_blank">Freepik</a>
+          from <a href="https://www.flaticon.com/" rel="noopener noreferrer" target="_blank">www.flaticon.com</a>
+          (<a href="http://creativecommons.org/licenses/by/3.0/" rel="noopener noreferrer" target="_blank">CC 3.0 BY</a>)
+        </p>
+      </footer>
+    </div>
+  </dialog>
 </body>
-
-<script nonce="rAnd0m"></script>
 </html>

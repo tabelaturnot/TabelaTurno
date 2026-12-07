@@ -1,607 +1,682 @@
+import {
+  GROUPS,
+  MONTH_TXT,
+  WEEK_DAY_TXT,
+  formatIsoDate,
+  fromDayNumber,
+  getLocalTodayDayNumber,
+  getShiftsForDayNumber,
+  isNationalHoliday,
+  msUntilNextLocalMidnight,
+  parseIsoDate,
+  toDayNumber,
+} from "./shift-schedule.js";
 
-    /* ********************************************************************** */
-    /* ************************** CONSTANTS ********************************* */
-    /* ********************************************************************** */
-    const _MS_PER_DAY = 1000 * 60 * 60 * 24;
-    const WEEK_DAY_TXT = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"];
-    const MONTH_TXT = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
-    const START_PAST_DAYS = 30;
-    const SCROLL_TODAY_ANCHOR = 4; 
- 
-    const HOLIDAYS_SET = new Set(
-                        ["01/01", "21/04", "01/05", "07/09", "12/10", "02/11/", "15/11", "25/12",
-                        "21/02/2023", "07/04/2023", "08/06/2023", /* Carnaval, Sexta-santa, Corpus-cristi, */
-                        "13/02/2024", "29/03/2024", "30/05/2024",
-                        "04/03/2025", "18/04/2025", "19/06/2025"]);
-    
-    const firstDay = new Date("2023-01-22 12:00"); /* Relative to the shift table */
-    const tabela23hRefap =
-`G1 G2 G3 G4 G5
-19 7 F F F
-19 7 F F F
-F 19 7 F F
-F 19 7 F F
-F F 7 19 F
-F F F 19 7
-F F F 19 7
-7 F F F 19
-7 F F F 19
-19 7 F F F
-19 7 F F F
-F 7 19 F F
-F F 19 7 F
-F F 19 7 F
-F F F 19 7
-F F F 19 7
-7 F F F 19
-7 F F F 19
-7 19 F F F
-F 19 7 F F
-F 19 7 F F
-F F 19 7 F
-F F 19 7 F
-F F F 19 7
-F F F 19 7
-19 F F F 7
-19 7 F F F
-19 7 F F F
-F 19 7 F F
-F 19 7 F F
-F F 19 7 F
-F F 19 7 F
-F F F 7 19
-7 F F F 19
-7 F F F 19`;
+const WINDOW_BEFORE = 45;
+const WINDOW_AFTER = 105;
+const MAX_RENDERED_DAYS = 180;
+const CHUNK_DAYS = 30;
+const SCROLL_ANCHOR_OFFSET = 3;
 
-/** GLOBAL VARS */
-let arrObjTimeFirst = new Array();
+const $ = (selector) => document.querySelector(selector);
+const $$ = (selector) => document.querySelectorAll(selector);
 
-    /* ********************************************************************** */
-    /* *********************  HELPERS FUNCTIONS  **************************** */
-    /* ********************************************************************** */
-    const $ = (selector) => document.querySelector(selector);
-    const $$ = (selector) => document.querySelectorAll(selector);
+window.dataLayer = window.dataLayer || [];
+function gtag(...args) {
+  window.dataLayer.push(args);
+}
 
-    function dateDiffInDays(date1, date2) {
-        const diffTime = Math.abs(date2 - date1);
-        const diffDays = Math.ceil(diffTime / _MS_PER_DAY);
-        return diffDays;
-    }
+function trackEvent(eventName, params) {
+  try {
+    gtag("event", eventName, params);
+  } catch (_) {}
+}
 
-    Date.prototype.greaterThanOrEqual = function(day, month, year) {
-        return (this.getDate() >= day && this.getMonth() >= (month-1) && this.getFullYear() >= year);
-    };
+function safeStorageGet(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch (_) {
+    return null;
+  }
+}
 
-    Date.prototype.isEqual = function(day, month, year) {
-        return (this.getDate() === day && this.getMonth() === (month-1) && this.getFullYear() === year);
-    };
+function safeStorageSet(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch (_) {}
+}
 
-    Date.prototype.withoutTime = function () {
-        let dt = new Date(this);
-        dt.setHours(0, 0, 0, 0);
-        return dt;
-    }
+function initAnalytics() {
+  try {
+    gtag("js", new Date());
+    gtag("config", "GTM-5Z7CPHL", {
+      user_properties: { ...localStorage },
+    });
+  } catch (_) {}
 
-    function objOnEvent(obj, event, func) {
-        if (typeof obj === "string") {
-            obj = $(obj);
-        }
-        obj.addEventListener(event, func);
-        if (event == "click") {
-            obj.addEventListener(event, (e) => {
-                gtag('event', "click", {"objeto": obj.id });
-                console.log("CLICK: ", obj.id);
-            });
-            
-        }
-        
-    }
-
-    function isDayOffCell(cell) {
-        return cell.toString() == "F";
-    }
-
-    
-    function isHoliday(date) {
-      const year = date.getFullYear();
-      const month = date.getMonth();
-      const day = date.getDate();
-      const dateString = `${day}/${month + 1}/${year}`;
-      const dateStringWithoutYear = `${day}/${month + 1}`;
-    
-      return HOLIDAYS_SET.has(dateString) || HOLIDAYS_SET.has(dateStringWithoutYear);
-    }
-
-    /* Function remove classes that starts with input string */
-    function removeBodyClassStartsWith(input) {
-        let classes = document.body.classList;
-        for (let i = 0; i < classes.length; i++) {
-            if (classes[i].startsWith(input)) {
-                document.body.classList.remove(classes[i]);
-            }
-        }
-    }
-
-    /* Function that change body css class */
-    function changeBodyClass(className) {
-        document.body.className = className;
-    }
-
-    /* ********************************************************************** */
-    /* ******************** DATE INIT *************************************** */
-    /* ********************************************************************** */
-
-    const arrTmpDaysSplit = tabela23hRefap.trim().split("\n");
-    const arrSeqDays = arrTmpDaysSplit.map(k => k.trim().split(" "));
-    const groups = arrSeqDays[0];
-    const daysLines = arrSeqDays.slice(1); // remove index 0 -> remove groups
-    
-    let data = new Date();
-    //Change it so that it is 7 days in the past.
-    const pastDate = data.getDate() - START_PAST_DAYS;
-    data.setDate(pastDate);
-    let counter = 0;
-
-    /* ********************************************************************** */
-    /* ******************** TABLE GEAR FUNCTIONS **************************** */
-    /* ********************************************************************** */
-
-    function retDayOffset(diffDays) {
-        let indexTab = diffDays % daysLines.length;
-        return daysLines[indexTab];
-    }
-
-    function ret30SlicesOfDates(dateIn) {
-        //let copiedDate2 = new Date(dateIn.getTime());
-        let ret = [];
-        let diffDays = dateDiffInDays(firstDay, dateIn.withoutTime().getTime());
-        for (i = 0; i < 30; i += 1) {
-            //copiedDate2.setDate(copiedDate2.getDate() + 1);
-            ret.push(retDayOffset(diffDays));
-            diffDays++;
-        }
-        return ret;
-    }
-    
-    /* TODO: Make it functional  */
-    function add30DayOnDOM() {
-        let ob = $("#tabol");
-        ret30SlicesOfDates(data).forEach((k,i) => {
-            data.setDate(data.getDate() + 1);
-
-            /* insert li element for month divider */
-            if (data.getDate() == 1) {
-                let li = document.createElement("li");
-                li.classList.add("monthDivider");
-                ob.appendChild(li);
-                li = $("#tabol > li.header").cloneNode(true);
-                li.classList.remove("header");
-                li.classList.add("monthGroupDivider");
-                li.querySelector("time").innerHTML = data.getFullYear();
-                ob.appendChild(li);
-            }
-
-            let newli = document.createElement("div"); 
-            newli.classList.add("centerdiv");
-            let dateObj = document.createElement("time");
-            dateObj.dateTime = data.getFullYear() + "-" + (data.getMonth()) + "-" + data.getDate();
-            dateObj.innerHTML = data.getDate() + "/<span class='mes'>" + MONTH_TXT[data.getMonth()] + "</span>";
-            dateObj.classList.add("date");
-            /* Each weak day has a unique class: wD_0, wd_2... to wD_6 */
-            dateObj.classList.add("wD_" + data.getDay());
-        
-            /* If year first day */
-            if (data.getMonth() == 0 && data.getDate() == 1) {
-                arrObjTimeFirst.push(dateObj);
-            }
-
-            counter++;
-            
-            /* Inserting TODAY date ? */
-            if (counter == START_PAST_DAYS) { 
-                dateObj.setAttribute('id', 'todayDate');
-            }
-
-            /* Virutal anchor trick for nice scroll */
-            if (counter == (START_PAST_DAYS - SCROLL_TODAY_ANCHOR)) { 
-                dateObj.setAttribute('id', 'scroolCenter');
-            }
-            if (isHoliday(data)) {
-                dateObj.classList.add("holiday");
-            }
-
-            let weekDay = document.createElement("time");
-            weekDay.dateTime = data.getFullYear() + "-" + (data.getMonth()) + "-" + data.getDate();
-            weekDay.innerHTML = WEEK_DAY_TXT[data.getDay()];
-            weekDay.classList.add("wD");
-            weekDay.classList.add("wD_" + data.getDay());
-            if (isHoliday(data)) {    
-                weekDay.classList.add("holiday");
-            }
-
-            newli.appendChild(dateObj);
-            newli.appendChild(weekDay);
-
-            k.forEach((dk, ii) => {
-                let tabElm = document.createElement("span");
-                tabElm.classList.add("tabElm");
-                tabElm.classList.add("dt_" + ii);
-                tabElm.innerHTML = dk.toString();
-                if (isDayOffCell(dk)) {
-                    tabElm.classList.add("F");
-                }
-                newli.appendChild(tabElm);
-            });
-            let realli = document.createElement("li"); 
-            realli.appendChild(newli);
-            ob.appendChild(realli);
+  window.addEventListener(
+    "load",
+    () => {
+      if (window.performance) {
+        trackEvent("timing_complete", {
+          name: "load",
+          value: Math.round(performance.now()),
+          event_category: "JS Dependencies",
         });
-    }
+      }
+    },
+    { once: true }
+  );
+}
 
-    
-    /* ********************************************************************** */
-    /* ************************ EVENT HANDLERS ****************************** */
-    /* ********************************************************************** */
+function registerServiceWorker() {
+  if (!("serviceWorker" in navigator)) return;
 
-    if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", onDOMLoaded);
-    } else { 
-        onDOMLoaded();
-    }
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let reloading = false;
 
-function onDOMLoaded() {
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || reloading) return;
+    reloading = true;
+    window.location.reload();
+  });
 
-    function load_content(page) {
-        $("#mainContainer header h1").innerHTML = page.slice(1);
-        if (page == "/Refap") {
-            add30DayOnDOM();
-            /*add30DayOnDOM();*/
-        }
-    }
-
-    objOnEvent("#mainContainer header h1", 'click', (elm) => {
-        if (elm.target.innerHTML == "Refap") {
-        elm.target.innerHTML = "tabelaturno.github.io/TabelaTurno/Refap";
-        elm.target.style.fontSize = "0.9em";
-        } else {
-            elm.target.innerHTML = "Refap";
-            elm.target.style.fontSize = "1.3em";
-        }
-    });
-
-    objOnEvent(document, 'DOMContentLoaded', (e) => {
-        const url = new URL(window.location);
-        let params = new URLSearchParams(url.search);
-        let page = params.get("p");
-        if (page !== null) {
-            window.history.pushState(page, '',  page);
-            load_content(page);
-        } else {
-            // Load default
-            load_content("/Refap");
-        }
-    });
-
-    window.addEventListener("popstate", event => {
-                console.log("EVENT STATE", event.state, "EVENT ", event);
-                // Load content for this tab/page
-                load_content(event.state);
-            });
-
-
-    objOnEvent(document, 'scroll', () => {
-        const {
-            scrollTop,
-            scrollHeight,
-            clientHeight
-        } = document.documentElement;
-    
-        const scrolledAlmostBottom = Math.ceil(scrollTop + clientHeight) >= scrollHeight - 300;
-    
-        if (scrolledAlmostBottom) {
-            add30DayOnDOM(); 
-        }
-
-        arrObjTimeFirst.forEach((k,i) => {
-            //TODO.
+  window.addEventListener(
+    "load",
+    async () => {
+      try {
+        const reg = await navigator.serviceWorker.register("./service-worker.js", {
+          updateViaCache: "none",
         });
 
-        // Automatizar independente da data
-        let ano2025 = $("#tabol time[datetime='2025-0-1']");
-        
-        if (ano2025 != null) {
-            if ((scrollTop + 100) >= ano2025.offsetTop) {
-                $("#tabol > li.header > time.tabElm.date").innerHTML = "2025";
-                
-                let ano2026 = $("#tabol time[datetime='2026-0-1']");
-                if (ano2026 != null) {
-                    if ((scrollTop + 100) >= ano2026.offsetTop) {
-                        $("#tabol > li.header > time.tabElm.date").innerHTML = "2026";
-                    } 
-                }
-
-            } else {
-                if ($("#tabol > li.header > time.tabElm.date").innerHTML != "2024") {
-                    $("#tabol > li.header > time.tabElm.date").innerHTML = "2024";
-                }
-            }
-        }
-    });
-
-    
-    const backmenu = $('#backMenu');
-    const menu_icon = $('#menu-icon');
-
-    objOnEvent(menu_icon, 'click', () => {
-        
-        backmenu.classList.toggle('visible');
-        let menu = $('nav.menu');
-        menu.classList.toggle('visible');
-        document.body.classList.toggle("stop-scrolling");
-        
-    });
-    
-    objOnEvent(backmenu, 'click', () => {
-        menu_icon.click();
-    });
-
-    objOnEvent('#app-icon', 'click', () => {
-        scroolToToday();
-    });
-
-    objOnEvent('#linkMenuHoje', 'click', () => { 
-        scroolToToday();
-        menu_icon.click();  // Close menu
-
-    });
-
-    objOnEvent('#linkMais30Dias', 'click', () => { 
-        add30DayOnDOM();
-        window.scrollBy(0, window.innerHeight + 120); 
-        menu_icon.click();  // Close menu
-    });
-
-    objOnEvent('#linkAnoQueVem', 'click', () => { 
-        add30DayOnDOM();
-        add30DayOnDOM();
-        add30DayOnDOM();
-        add30DayOnDOM();
-        add30DayOnDOM();
-        window.scrollBy(0, document.querySelectorAll('[datetime="2024-0-1"]')[0].offsetTop);
-        menu_icon.click();  // Close menu
-    });
-
-
-    objOnEvent('#chkTemaEscuro', 'click', () => {
-        themeRadioCheck();
-    });
-
-    objOnEvent('#chkTemaClaro', 'click', () => {
-        themeRadioCheck();
-    });
-
-    objOnEvent('#chkAccessibleColorMode', 'click', () => {
-        document.body.classList.toggle("accessibleColorMode");
-        localStorage.setItem("accessibleColorMode", $('#chkAccessibleColorMode').checked);
-    });
-    
-    objOnEvent('#chkLinhaDivisoriaDia', 'click', () => {
-        document.body.classList.toggle("chkLinhaDivisoriaDia");
-        localStorage.setItem("chkLinhaDivisoriaDia", $('#chkLinhaDivisoriaDia').checked);
-    });
-
-    objOnEvent('#chkLinhaDivisoria', 'click', () => {
-        document.body.classList.toggle("chkLinhaDivisoria");
-        localStorage.setItem("chkLinhaDivisoria", $('#chkLinhaDivisoria').checked);
-    });
-
-    objOnEvent('#chkGrupoDivisoria', 'click', () => {
-        document.body.classList.toggle("chkGrupoDivisoria");
-        localStorage.setItem("chkGrupoDivisoria", $('#chkGrupoDivisoria').checked);
-    });
-    
-    function themeRadioCheck() {
-        let tema = $('#chkTemaEscuro').checked;
-        if (tema) {
-            setGlobalTheme("dark");
-        } else {
-            setGlobalTheme("light");
-        }
-    }
-
-    function setGlobalTheme(theme) {
-        if (theme == "dark") {
-            document.body.classList.add("dark");
-            document.querySelector('meta[name="theme-color"]').setAttribute('content',  '#000000');
-            localStorage.setItem("themeColor", "dark");
-            $('#chkTemaEscuro').checked = true;
-            $('#chkTemaClaro').checked = false;
-        } else {
-            document.body.classList.remove("dark");
-            document.querySelector('meta[name="theme-color"]').setAttribute('content',  '#ffffff');
-            localStorage.setItem("themeColor", "");
-            $('#chkTemaEscuro').checked = false;
-            $('#chkTemaClaro').checked = true;
-        }
-    }
-    const style = (function() {
-        // Create the <style> tag
-        var style = document.createElement("style");
-        // WebKit hack
-        style.appendChild(document.createTextNode(""));
-        document.head.appendChild(style); // Add the <style> element to the page
-        return style;
-    })();
-    
-    Array.from($$(".gR")).forEach(function(element) {
-        // TODO: coloca funcao padrao objEvent.
-        element.addEventListener('click', (elm) => {
-        
-            let gR_class = elm.target.classList[2];
-            let boolSameClass = false;
-
-            if (document.styleSheets[1].cssRules.length > 0) {
-                boolSameClass = document.styleSheets[1].cssRules[0].selectorText == "." + gR_class;
-                document.styleSheets[1].deleteRule(0);
-                localStorage.setItem("selectedGR", "");
-            }
-
-            if (!boolSameClass) {
-                document.styleSheets[1].insertRule("." + gR_class + " {  background-color: var(--bg-gr-selec); font-weight: bold; }", 0);
-                localStorage.setItem("selectedGR", gR_class);
-            }
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible" && navigator.onLine) {
+            reg.update().catch(() => {});
+          }
         });
-    });
+      } catch (_) {}
+    },
+    { once: true }
+  );
+}
 
-    const radioFontSize = $$(".caixa input[type=radio]");
-    Array.from(radioFontSize).forEach(function(radio) {
-        
-        if (radio.value == localStorage.getItem("fontSize")) {
-            radio.checked = true;
-        }
-      
-        objOnEvent(radio, 'click', (elm) => {
-            removeBodyClassStartsWith("fontSize_"); /*fontSize_1 */
-            document.body.classList.add("fontSize_" + elm.target.value);
-            localStorage.setItem("fontSize", elm.target.value);
-        });
-        
-    });
+/* ********************************************************************** */
+/* *********************** THEME & PREFERENCES ************************** */
+/* ********************************************************************** */
 
+function ensureDefaults() {
+  if (!safeStorageGet("fontSize")) {
+    safeStorageSet("themeColor", "system");
+    safeStorageSet("accessibleColorMode", "false");
+    safeStorageSet("fontSize", "2");
+    safeStorageSet("selectedGR", "");
+    safeStorageSet("chkLinhaDivisoriaDia", "true");
+    safeStorageSet("chkLinhaDivisoria", "false");
+    safeStorageSet("chkGrupoDivisoria", "true");
+    safeStorageSet("visitsCount", "0");
+  }
 
-    function scroolToToday() {
-        $("#scroolCenter").scrollIntoView();
+  const visits = Number.parseInt(safeStorageGet("visitsCount") || "0", 10);
+  safeStorageSet("visitsCount", String((Number.isNaN(visits) ? 0 : visits) + 1));
+}
+
+function normalizeStoredTheme(raw) {
+  if (raw === "dark" || raw === "light") return raw;
+  return "system";
+}
+
+function applyTheme(mode) {
+  const normalized = normalizeStoredTheme(mode);
+  const colorSchemeMeta = $('meta[name="color-scheme"]');
+  if (colorSchemeMeta) {
+    colorSchemeMeta.setAttribute(
+      "content",
+      normalized === "system" ? "light dark" : normalized
+    );
+  }
+
+  const lightMeta = $("#theme-color-light");
+  const darkMeta = $("#theme-color-dark");
+  if (lightMeta && darkMeta) {
+    lightMeta.setAttribute("content", normalized === "dark" ? "#000000" : "#f2f2f7");
+    darkMeta.setAttribute("content", normalized === "light" ? "#f2f2f7" : "#000000");
+  }
+
+  safeStorageSet("themeColor", normalized);
+
+  const radioId =
+    normalized === "dark"
+      ? "#chkTemaEscuro"
+      : normalized === "light"
+      ? "#chkTemaClaro"
+      : "#chkTemaSistema";
+  const radio = $(radioId);
+  if (radio) radio.checked = true;
+}
+
+function applyBodyToggle(key, className, checkboxSelector) {
+  const enabled = safeStorageGet(key) === "true";
+  document.body.classList.toggle(className, enabled);
+  const checkbox = $(checkboxSelector);
+  if (checkbox) checkbox.checked = enabled;
+}
+
+function applyFontSize(sizeValue) {
+  const valid = sizeValue === "1" || sizeValue === "2" || sizeValue === "3" ? sizeValue : "2";
+  document.body.classList.remove("fontSize_1", "fontSize_2", "fontSize_3");
+  document.body.classList.add(`fontSize_${valid}`);
+  safeStorageSet("fontSize", valid);
+  const radio = $(`#radioFontSize_${valid}`);
+  if (radio) radio.checked = true;
+}
+
+function applySelectedGroup(groupKey) {
+  const list = $("#tabol");
+  const valid = /^dt_[0-4]$/.test(groupKey || "") ? groupKey : "";
+  if (valid) {
+    list.dataset.selectedGroup = valid;
+    safeStorageSet("selectedGR", valid);
+  } else {
+    delete list.dataset.selectedGroup;
+    safeStorageSet("selectedGR", "");
+  }
+
+  for (const btn of $$(".column-header .gR")) {
+    const isSelected = btn.dataset.group === valid;
+    btn.setAttribute("aria-pressed", isSelected ? "true" : "false");
+  }
+}
+
+/* ********************************************************************** */
+/* ******************** SCHEDULE WINDOW RENDERER ************************ */
+/* ********************************************************************** */
+
+const state = {
+  todayDayNumber: getLocalTodayDayNumber(),
+  rangeStart: 0,
+  rangeEnd: -1, // inclusive
+  scrollTicking: false,
+  midnightTimerId: null,
+};
+
+function createDayNodes(dayNumber) {
+  const info = fromDayNumber(dayNumber);
+  const shifts = getShiftsForDayNumber(dayNumber);
+  const isToday = dayNumber === state.todayDayNumber;
+  const isWeekend = info.weekday === 0 || info.weekday === 6;
+  const isHoliday = isNationalHoliday(dayNumber, info.year);
+  const iso = formatIsoDate(dayNumber);
+
+  const fragment = document.createDocumentFragment();
+
+  if (info.day === 1) {
+    const divider = document.createElement("li");
+    divider.className = "month-divider";
+    divider.dataset.day = String(dayNumber);
+    divider.dataset.aux = "divider";
+    fragment.appendChild(divider);
+
+    const groupRow = document.createElement("li");
+    groupRow.className = "schedule-grid month-group-divider";
+    groupRow.dataset.day = String(dayNumber);
+    groupRow.dataset.aux = "group-header";
+    groupRow.setAttribute("aria-hidden", "true");
+
+    const yearEl = document.createElement("span");
+    yearEl.textContent = String(info.year);
+    groupRow.appendChild(yearEl);
+
+    const spacer = document.createElement("span");
+    groupRow.appendChild(spacer);
+
+    for (let i = 0; i < GROUPS.length; i++) {
+      const g = document.createElement("span");
+      g.className = `dt_${i}`;
+      g.textContent = GROUPS[i];
+      groupRow.appendChild(g);
     }
+    fragment.appendChild(groupRow);
+  }
 
-    
+  const row = document.createElement("li");
+  row.className = "schedule-grid day-row";
+  if (isWeekend) row.classList.add("is-weekend");
+  if (isToday) {
+    row.classList.add("is-today");
+    row.id = "todayRow";
+    row.setAttribute("aria-current", "date");
+  }
+  row.dataset.day = String(dayNumber);
+  row.dataset.year = String(info.year);
 
-    /* ********************************************************************** */
-    /* **************** USER SETINGS AT LOCALSTORAGE ************************ */
-    /* ********************************************************************** */
+  const dateEl = document.createElement("time");
+  dateEl.className = "date-cell";
+  dateEl.dateTime = iso;
+  if (isWeekend) dateEl.classList.add("is-weekend-text");
+  if (isHoliday) dateEl.classList.add("is-holiday-text");
 
-    if(!localStorage.getItem('fontSize')) {
-        populateStorage();
+  const dateMain = document.createElement("span");
+  dateMain.className = "date-main";
+  const dayText = document.createTextNode(`${info.day}/`);
+  const monthEl = document.createElement("span");
+  monthEl.className = "mes";
+  monthEl.textContent = MONTH_TXT[info.month - 1];
+  dateMain.append(dayText, monthEl);
+  dateEl.appendChild(dateMain);
+
+  if (isToday) {
+    const badge = document.createElement("span");
+    badge.className = "today-badge";
+    badge.textContent = "HOJE";
+    dateEl.appendChild(badge);
+  }
+
+  const wdEl = document.createElement("span");
+  wdEl.className = "wd-cell";
+  wdEl.textContent = WEEK_DAY_TXT[info.weekday];
+  if (isWeekend) wdEl.classList.add("is-weekend-text");
+  if (isHoliday) wdEl.classList.add("is-holiday-text");
+
+  row.append(dateEl, wdEl);
+
+  for (let i = 0; i < shifts.length; i++) {
+    const shift = shifts[i];
+    const cell = document.createElement("span");
+    cell.className = `shift-cell dt_${i} shift-${shift}`;
+    cell.textContent = shift;
+    row.appendChild(cell);
+  }
+
+  fragment.appendChild(row);
+  return fragment;
+}
+
+function renderRange(startDay, endDay) {
+  const list = $("#tabol");
+  const fragment = document.createDocumentFragment();
+  for (let d = startDay; d <= endDay; d++) {
+    fragment.appendChild(createDayNodes(d));
+  }
+  list.replaceChildren(fragment);
+  state.rangeStart = startDay;
+  state.rangeEnd = endDay;
+  updateHeaderYear();
+}
+
+function removeDaysBefore(cutoffDay) {
+  const list = $("#tabol");
+  while (list.firstElementChild) {
+    const d = Number(list.firstElementChild.dataset.day);
+    if (d >= cutoffDay) break;
+    list.firstElementChild.remove();
+  }
+  state.rangeStart = cutoffDay;
+}
+
+function removeDaysAfter(cutoffDay) {
+  const list = $("#tabol");
+  while (list.lastElementChild) {
+    const d = Number(list.lastElementChild.dataset.day);
+    if (d <= cutoffDay) break;
+    list.lastElementChild.remove();
+  }
+  state.rangeEnd = cutoffDay;
+}
+
+function prependDays(count) {
+  const list = $("#tabol");
+  const newStart = state.rangeStart - count;
+  const fragment = document.createDocumentFragment();
+  for (let d = newStart; d < state.rangeStart; d++) {
+    fragment.appendChild(createDayNodes(d));
+  }
+
+  const prevHeight = list.scrollHeight;
+  list.prepend(fragment);
+  state.rangeStart = newStart;
+  const delta = list.scrollHeight - prevHeight;
+  if (delta !== 0) {
+    window.scrollBy(0, delta);
+  }
+
+  if (state.rangeEnd - state.rangeStart + 1 > MAX_RENDERED_DAYS) {
+    removeDaysAfter(state.rangeEnd - count);
+  }
+}
+
+function appendDays(count) {
+  const list = $("#tabol");
+  const newEnd = state.rangeEnd + count;
+  const fragment = document.createDocumentFragment();
+  for (let d = state.rangeEnd + 1; d <= newEnd; d++) {
+    fragment.appendChild(createDayNodes(d));
+  }
+  list.appendChild(fragment);
+  state.rangeEnd = newEnd;
+
+  if (state.rangeEnd - state.rangeStart + 1 > MAX_RENDERED_DAYS) {
+    const prevHeight = list.scrollHeight;
+    removeDaysBefore(state.rangeStart + count);
+    const delta = list.scrollHeight - prevHeight;
+    if (delta !== 0) {
+      window.scrollBy(0, delta);
+    }
+  }
+}
+
+function getHeaderBottomY() {
+  const chrome = $(".top-chrome-inner");
+  return chrome ? chrome.getBoundingClientRect().bottom : 112;
+}
+
+function findTopVisibleDayRow() {
+  const rows = $("#tabol").getElementsByClassName("day-row");
+  if (rows.length === 0) return null;
+
+  const targetY = window.scrollY + getHeaderBottomY() + 24;
+  let lo = 0;
+  let hi = rows.length - 1;
+  let best = rows[0];
+
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const row = rows[mid];
+    if (row.offsetTop + row.offsetHeight >= targetY) {
+      best = row;
+      hi = mid - 1;
     } else {
-        setStyles();
+      lo = mid + 1;
     }
+  }
+  return best;
+}
 
-    function populateStorage() {
-        localStorage.setItem('themeColor', ''); /* other is "dark_mode" */
-        localStorage.setItem('accessibleColorMode', false);
-        localStorage.setItem('fontSize', '2'); /* 1 or 2 or 3 */
-        localStorage.setItem('groupSelected', '');
-        localStorage.setItem("selectedGR", "");
-        localStorage.setItem("chkLinhaDivisoriaDia", true);
-        localStorage.setItem("chkLinhaDivisoria", false);
-        localStorage.setItem("chkGrupoDivisoria", true); /* default is true */
-        localStorage.setItem("visitsCount", 0);
-        setStyles();
+function updateHeaderYear() {
+  const topRow = findTopVisibleDayRow();
+  if (!topRow) return;
+  const yearEl = $("#header-year");
+  if (yearEl && yearEl.textContent !== topRow.dataset.year) {
+    yearEl.textContent = topRow.dataset.year;
+  }
+}
+
+function scrollToDay(targetDayNumber, { behavior = "auto", topContext = false } = {}) {
+  const anchorDay = topContext ? targetDayNumber - SCROLL_ANCHOR_OFFSET : targetDayNumber;
+
+  if (anchorDay < state.rangeStart + 5 || anchorDay > state.rangeEnd - 5) {
+    renderRange(targetDayNumber - WINDOW_BEFORE, targetDayNumber + WINDOW_AFTER);
+  }
+
+  const targetRow = $(`.day-row[data-day="${anchorDay}"]`) || $(`.day-row[data-day="${targetDayNumber}"]`);
+  if (targetRow) {
+    const top = targetRow.getBoundingClientRect().top + window.scrollY - (getHeaderBottomY() + 8);
+    window.scrollTo({ top: Math.max(0, top), behavior });
+  }
+  updateHeaderYear();
+}
+
+/* ********************************************************************** */
+/* ******************** TODAY SYNC & MIDNIGHT TIMER ********************* */
+/* ********************************************************************** */
+
+function updateNextJanuaryLabel() {
+  const todayInfo = fromDayNumber(state.todayDayNumber);
+  const nextJanYear = todayInfo.year + 1;
+  const btn = $("#linkAnoQueVem");
+  if (btn) {
+    btn.textContent = `Janeiro/${nextJanYear}`;
+    btn.dataset.targetYear = String(nextJanYear);
+  }
+  const jumpInput = $("#jumpDateInput");
+  if (jumpInput && !jumpInput.value) {
+    jumpInput.value = formatIsoDate(state.todayDayNumber);
+  }
+}
+
+function applyTodayHighlight(oldDay, newDay) {
+  const oldRow = $(`.day-row[data-day="${oldDay}"]`);
+  if (oldRow) {
+    oldRow.classList.remove("is-today");
+    oldRow.removeAttribute("id");
+    oldRow.removeAttribute("aria-current");
+    oldRow.querySelector(".today-badge")?.remove();
+  }
+
+  const newRow = $(`.day-row[data-day="${newDay}"]`);
+  if (newRow) {
+    newRow.classList.add("is-today");
+    newRow.id = "todayRow";
+    newRow.setAttribute("aria-current", "date");
+    const dateCell = newRow.querySelector(".date-cell");
+    if (dateCell && !dateCell.querySelector(".today-badge")) {
+      const badge = document.createElement("span");
+      badge.className = "today-badge";
+      badge.textContent = "HOJE";
+      dateCell.appendChild(badge);
     }
+  }
+}
 
-    function setStyles() {
+function refreshToday() {
+  const latestToday = getLocalTodayDayNumber();
+  if (latestToday === state.todayDayNumber) return;
 
-        let themeColor = localStorage.getItem('themeColor');
-        let accessibleColorMode =  localStorage.getItem('accessibleColorMode');
-        let fontSize = localStorage.getItem('fontSize');
-        let groupSelected = localStorage.getItem('selectedGR');
-        let chkLinhaDivisoriaDia = localStorage.getItem('chkLinhaDivisoriaDia');
-        let chkLinhaDivisoria = localStorage.getItem('chkLinhaDivisoria');
-        let chkGrupoDivisoria = localStorage.getItem("chkGrupoDivisoria");
-        localStorage["visitsCount"] = parseInt(localStorage["visitsCount"]) + 1;
+  const previousToday = state.todayDayNumber;
+  state.todayDayNumber = latestToday;
+  applyTodayHighlight(previousToday, latestToday);
+  updateNextJanuaryLabel();
+}
 
-        setGlobalTheme(themeColor);
+function scheduleMidnightRefresh() {
+  if (state.midnightTimerId !== null) {
+    clearTimeout(state.midnightTimerId);
+  }
+  state.midnightTimerId = setTimeout(() => {
+    refreshToday();
+    scheduleMidnightRefresh();
+  }, msUntilNextLocalMidnight());
+}
 
-        if (accessibleColorMode == 'true') {
-            document.body.classList.add('accessibleColorMode');
-            $('#chkAccessibleColorMode').checked = true;
+/* ********************************************************************** */
+/* ************************ EVENT WIRING & INIT ************************* */
+/* ********************************************************************** */
+
+function wireClickAnalytics(element, id) {
+  element.addEventListener("click", () => {
+    trackEvent("click", { objeto: id });
+  });
+}
+
+function initUI() {
+  ensureDefaults();
+
+  // Check ?p= legacy query gracefully without breaking offline navigation
+  const url = new URL(window.location.href);
+  const pageParam = url.searchParams.get("p");
+  if (pageParam === "/Refap") {
+    $("#app-title").textContent = "Refap";
+  }
+
+  applyTheme(safeStorageGet("themeColor"));
+  applyBodyToggle("accessibleColorMode", "accessibleColorMode", "#chkAccessibleColorMode");
+  applyBodyToggle("chkLinhaDivisoriaDia", "chkLinhaDivisoriaDia", "#chkLinhaDivisoriaDia");
+  applyBodyToggle("chkLinhaDivisoria", "chkLinhaDivisoria", "#chkLinhaDivisoria");
+  applyBodyToggle("chkGrupoDivisoria", "chkGrupoDivisoria", "#chkGrupoDivisoria");
+  applyFontSize(safeStorageGet("fontSize"));
+  applySelectedGroup(safeStorageGet("selectedGR"));
+
+  updateNextJanuaryLabel();
+  renderRange(state.todayDayNumber - WINDOW_BEFORE, state.todayDayNumber + WINDOW_AFTER);
+  requestAnimationFrame(() => {
+    scrollToDay(state.todayDayNumber, { behavior: "instant", topContext: true });
+  });
+
+  // Scroll infinite window + year header sync
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (state.scrollTicking) return;
+      state.scrollTicking = true;
+      requestAnimationFrame(() => {
+        state.scrollTicking = false;
+        const { scrollTop, scrollHeight, clientHeight } = document.documentElement;
+        if (scrollTop + clientHeight >= scrollHeight - 360) {
+          appendDays(CHUNK_DAYS);
+        } else if (scrollTop <= 360) {
+          prependDays(CHUNK_DAYS);
         }
+        updateHeaderYear();
+      });
+    },
+    { passive: true }
+  );
 
-        if (!document.body.classList.contains('fontSize_2')) {
-            removeBodyClassStartsWith("fontSize_");
-            document.body.classList.add("fontSize_" + fontSize);
-        }
+  // Dialog controls
+  const dialog = $("#settings-dialog");
+  const openBtn = $("#menu-icon");
+  const closeBtn = $("#close-menu-btn");
 
-        if (groupSelected != '') {
-            document.styleSheets[1].insertRule("." + groupSelected + " {  background-color: var(--bg-gr-selec);  }", 0);
-        }
-
-        if (chkLinhaDivisoriaDia == 'true') {
-            document.body.classList.add('chkLinhaDivisoriaDia');
-            $('#chkLinhaDivisoriaDia').checked = true;
-        }
-
-        if (chkLinhaDivisoria == 'true') {
-            document.body.classList.add('chkLinhaDivisoria');
-            $('#chkLinhaDivisoria').checked = true;
-        }
-
-        if (chkGrupoDivisoria == 'true') {
-            document.body.classList.add('chkGrupoDivisoria');
-            $('#chkGrupoDivisoria').checked = true;
-        }
-
-   
-        objOnEvent(document, 'readystatechange', (e) => {
-            if (document.readyState == "complete") {
-                let timer = setTimeout(function () { // Wait 50ms and set scrool to TODAY
-                    scroolToToday();
-                }, 40);
-            }
-        }); 
-
+  const openMenu = () => {
+    if (!dialog.open) {
+      dialog.showModal();
+      openBtn.setAttribute("aria-expanded", "true");
     }
-       
+  };
+
+  const closeMenu = () => {
+    if (dialog.open) {
+      dialog.close();
+      openBtn.setAttribute("aria-expanded", "false");
     }
+  };
 
-    try { 
-        if (typeof window.ethereum.autoRefreshOnNetworkChange !== "undefined") {
-            window.ethereum.autoRefreshOnNetworkChange = false;
-        }
-    } catch (error) {
-        //Nothing;
-    }
+  openBtn.addEventListener("click", openMenu);
+  wireClickAnalytics(openBtn, "menu-icon");
+  closeBtn.addEventListener("click", closeMenu);
+  dialog.addEventListener("close", () => {
+    openBtn.setAttribute("aria-expanded", "false");
+  });
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) closeMenu();
+  });
 
-    /* ********************************************************************** */
-    /* *************************  ANALITCS  ********************************* */
-    /* ********************************************************************** */
+  // Jump to today
+  const goToday = () => {
+    refreshToday();
+    scrollToDay(state.todayDayNumber, { behavior: "smooth", topContext: true });
+  };
 
-    // function that list all propriets of localStorage
-    function LocalStorageValues() {
-        var output = {};
-        for (var i = 0; i < localStorage.length; i++) {
-            var key = localStorage.key(i);
-            var value = localStorage.getItem(key);
-            output = {...output, [key]: value};
-        }
-        return output;
-    }
+  const appIconBtn = $("#app-icon-btn");
+  appIconBtn.addEventListener("click", goToday);
+  wireClickAnalytics(appIconBtn, "app-icon");
 
-    window.dataLayer = window.dataLayer || [] ;
-    function gtag(){dataLayer.push(arguments);}
-    gtag( 'js', new Date () ) ;
+  const todayPillBtn = $("#today-pill-btn");
+  todayPillBtn.addEventListener("click", goToday);
+  wireClickAnalytics(todayPillBtn, "today-pill-btn");
 
-    gtag(   'config',    'GTM-5Z7CPHL', {
-            'user_properties': localStorage,
+  const linkHoje = $("#linkMenuHoje");
+  linkHoje.addEventListener("click", () => {
+    closeMenu();
+    goToday();
+  });
+  wireClickAnalytics(linkHoje, "linkMenuHoje");
+
+  const linkMais30 = $("#linkMais30Dias");
+  linkMais30.addEventListener("click", () => {
+    const topRow = findTopVisibleDayRow();
+    const baseDay = topRow ? Number(topRow.dataset.day) : state.todayDayNumber;
+    closeMenu();
+    scrollToDay(baseDay + 30, { behavior: "smooth" });
+  });
+  wireClickAnalytics(linkMais30, "linkMais30Dias");
+
+  const linkProxJan = $("#linkAnoQueVem");
+  linkProxJan.addEventListener("click", () => {
+    const targetYear = Number(linkProxJan.dataset.targetYear) || fromDayNumber(state.todayDayNumber).year + 1;
+    closeMenu();
+    scrollToDay(toDayNumber(targetYear, 1, 1), { behavior: "smooth" });
+  });
+  wireClickAnalytics(linkProxJan, "linkAnoQueVem");
+
+  const jumpDateInput = $("#jumpDateInput");
+  jumpDateInput.addEventListener("change", () => {
+    const dayNum = parseIsoDate(jumpDateInput.value);
+    if (dayNum === null) return;
+    closeMenu();
+    scrollToDay(dayNum, { behavior: "smooth", topContext: true });
+  });
+  wireClickAnalytics(jumpDateInput, "jumpDateInput");
+
+  // Group selection
+  for (const btn of $$(".column-header .gR")) {
+    btn.addEventListener("click", () => {
+      const current = safeStorageGet("selectedGR");
+      const next = current === btn.dataset.group ? "" : btn.dataset.group;
+      applySelectedGroup(next);
+      trackEvent("click", { objeto: btn.dataset.group });
     });
+  }
 
-    // Feature detects Navigation Timing API support.
-    if (window.performance) {
-        // Gets the number of milliseconds since page load
-        // (and rounds the result since the value must be an integer).
-        
-        objOnEvent(document, 'readystatechange', (e) => {
-            if (document.readyState == "complete") {
-                var timeSincePageLoad = Math.round(performance.now()); 
-                // Sends the timing event to Google Analytics.
-                gtag('event', 'timing_complete', {
-                    'name': 'load',
-                    'value': timeSincePageLoad,
-                    'event_category': 'JS Dependencies'
-                });
-            }
-        }); 
-        
-        
+  // Theme radios
+  for (const radio of $$('input[name="grTheme"]')) {
+    radio.addEventListener("change", () => {
+      applyTheme(radio.value);
+      trackEvent("click", { objeto: radio.id });
+    });
+  }
+
+  // Font size radios
+  for (const radio of $$('input[name="radioFontSize"]')) {
+    radio.addEventListener("change", () => {
+      applyFontSize(radio.value);
+      trackEvent("click", { objeto: radio.id });
+    });
+  }
+
+  // Display checkboxes
+  const checkboxes = [
+    ["#chkAccessibleColorMode", "accessibleColorMode", "accessibleColorMode"],
+    ["#chkLinhaDivisoriaDia", "chkLinhaDivisoriaDia", "chkLinhaDivisoriaDia"],
+    ["#chkLinhaDivisoria", "chkLinhaDivisoria", "chkLinhaDivisoria"],
+    ["#chkGrupoDivisoria", "chkGrupoDivisoria", "chkGrupoDivisoria"],
+  ];
+
+  for (const [selector, key, className] of checkboxes) {
+    const el = $(selector);
+    el.addEventListener("change", () => {
+      safeStorageSet(key, String(el.checked));
+      document.body.classList.toggle(className, el.checked);
+      trackEvent("click", { objeto: el.id });
+    });
+  }
+
+  // Sync across tabs & foreground / midnight updates
+  window.addEventListener("storage", (event) => {
+    if (event.key === "themeColor") applyTheme(event.newValue);
+    if (event.key === "fontSize") applyFontSize(event.newValue);
+    if (event.key === "selectedGR") applySelectedGroup(event.newValue);
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      refreshToday();
+      scheduleMidnightRefresh();
     }
-    
+  });
 
+  window.addEventListener("pageshow", () => {
+    refreshToday();
+    scheduleMidnightRefresh();
+  });
+
+  scheduleMidnightRefresh();
+}
+
+initAnalytics();
+registerServiceWorker();
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initUI, { once: true });
+} else {
+  initUI();
+}
